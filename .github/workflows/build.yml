@@ -1,0 +1,59 @@
+name: build-zh-1.2
+
+on:
+  push:
+    branches: [ v1.2-zh, main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+
+      - name: setup xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '16.2'
+
+      - name: show xcode version
+        run: xcodebuild -version
+
+      - name: build
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          xcodebuild \
+            -project lara.xcodeproj \
+            -scheme lara \
+            -configuration Debug \
+            -sdk iphoneos \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            archive \
+            -archivePath "$PWD/build/lara.xcarchive" 2>&1 | tee build/xcodebuild.log
+
+          APP_PATH="$PWD/build/lara.xcarchive/Products/Applications/lara.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "Missing app at $APP_PATH"
+            exit 1
+          fi
+          rm -rf "$PWD/build/Payload"
+          mkdir -p "$PWD/build/Payload"
+          cp -R "$APP_PATH" "$PWD/build/Payload/"
+          (cd "$PWD/build" && /usr/bin/zip -qry lara.ipa Payload)
+
+      - name: upload ipa and log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lara-1.2-zh-ipa
+          path: |
+            build/lara.ipa
+            build/xcodebuild.log
+          if-no-files-found: ignore
