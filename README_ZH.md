@@ -14,6 +14,10 @@
 
 本版本已用上游 libgrabkernel2 / libpartial 源码重新构建 `lara/lib/libgrabkernel2.dylib`，移除了 libpartial 对 `Accept-Ranges` 响应头的强制检查，改为由后续 Range 请求的实际 206 响应判定。补丁见 `kcfix/partial-no-accept-ranges.patch`，验证程序见 `kcfix/partial_test.m`，可重现构建的工作流见 `.github/workflows/build-kcfix.yml`。该修复只影响内核缓存下载步骤，不改变翻译或其他功能。
 
+## 文件管理器 VFS 修复
+
+1.2 原版在切换到 VFS 后，文件管理器的缓存控制器仍按 SBX 读取；同时文件管理器的就绪条件错误地要求 VFS 和 SBX 同时可用，导致 VFS 模式下无法独立使用。本版本修正了 VFS/SBX/混合模式的就绪判断，并在模式切换时重建文件管理器根控制器。VFS 模式下的读取和写入都使用 VFS；混合模式仍为 SBX 读取、VFS 写入。
+
 ## 构建
 
 源码自带 GitHub Actions 工作流（`.github/workflows/build.yml`），在 `macos-15` runner 上使用 Xcode 16.4（iOS 18.5 SDK）以 Debug 配置构建未签名 IPA。原版 1.2 IPA 使用 Xcode 16.2 / iOS 18.2 SDK 构建；当前 runner 缺少与之匹配的 iOS 18.2 模拟器运行时，因此改用 16.4。构建完成后可从 Actions Artifacts 下载 `lara-1.2-zh-ipa`。

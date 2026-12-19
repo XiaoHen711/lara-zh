@@ -24,7 +24,7 @@ struct SantanderView: View {
     var body: some View {
         let readUsesSBX = (selectedmethod != .vfs)
         let writeUsesVFS = (selectedmethod != .sbx)
-        let ready = mgr.vfsready && mgr.sbxready
+        let ready = selectedmethod == .vfs ? mgr.vfsready : (selectedmethod == .sbx ? mgr.sbxready : (mgr.vfsready && mgr.sbxready))
         Group {
             if ready {
                 SantanderBrowserSheet(startPath: startPath, readUsesSBX: readUsesSBX, writeUsesVFS: writeUsesVFS)
@@ -37,7 +37,7 @@ struct SantanderView: View {
                     Text("文件管理器未就绪")
                         .font(.headline)
                     
-                    Text("1. 在设置中切换到混合模式\n2. 逃逸沙盒\n3. 初始化 VFS\n4. 重试。")
+                    Text(selectedmethod == .vfs ? "请先运行漏洞利用，然后初始化 VFS。" : (selectedmethod == .sbx ? "请先运行漏洞利用，然后逃逸沙盒。" : "混合模式需要同时完成逃逸沙盒和初始化 VFS。"))
                         .font(.subheadline)
                         .foregroundColor(.secondary)
                 }
@@ -67,23 +67,41 @@ struct SantanderBrowserSheet: UIViewControllerRepresentable {
     let readUsesSBX: Bool
     let writeUsesVFS: Bool
     private static var cachedNav: UINavigationController?
+    private static var cachedReadUsesSBX: Bool?
+    private static var cachedWriteUsesVFS: Bool?
 
-    func makeUIViewController(context: Context) -> UINavigationController {
-        if let nav = Self.cachedNav {
-            return nav
-        }
-        let root = SantanderPathListViewController(
+    private static func makeRoot(startPath: String, readUsesSBX: Bool, writeUsesVFS: Bool) -> SantanderPathListViewController {
+        SantanderPathListViewController(
             path: SantanderPath(path: startPath, isDirectory: true),
             readUsesSBX: readUsesSBX,
             useVFSOverwrite: writeUsesVFS
         )
+    }
+
+    func makeUIViewController(context: Context) -> UINavigationController {
+        if let nav = Self.cachedNav {
+            if Self.cachedReadUsesSBX != readUsesSBX || Self.cachedWriteUsesVFS != writeUsesVFS {
+                nav.setViewControllers([Self.makeRoot(startPath: startPath, readUsesSBX: readUsesSBX, writeUsesVFS: writeUsesVFS)], animated: false)
+                Self.cachedReadUsesSBX = readUsesSBX
+                Self.cachedWriteUsesVFS = writeUsesVFS
+            }
+            return nav
+        }
+        let root = Self.makeRoot(startPath: startPath, readUsesSBX: readUsesSBX, writeUsesVFS: writeUsesVFS)
         let nav = UINavigationController(rootViewController: root)
         Self.cachedNav = nav
+        Self.cachedReadUsesSBX = readUsesSBX
+        Self.cachedWriteUsesVFS = writeUsesVFS
         return nav
     }
 
     func updateUIViewController(_ uiViewController: UINavigationController, context: Context) {
-        // no-op
+        guard Self.cachedReadUsesSBX != readUsesSBX || Self.cachedWriteUsesVFS != writeUsesVFS else { return }
+        let root = Self.makeRoot(startPath: startPath, readUsesSBX: readUsesSBX, writeUsesVFS: writeUsesVFS)
+        uiViewController.setViewControllers([root], animated: false)
+        Self.cachedNav = uiViewController
+        Self.cachedReadUsesSBX = readUsesSBX
+        Self.cachedWriteUsesVFS = writeUsesVFS
     }
 }
 
