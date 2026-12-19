@@ -1,0 +1,111 @@
+name: build-kcfix
+
+on:
+  push:
+    branches: [ kcfix ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+
+      - name: setup xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '16.4'
+
+      - name: install ldid
+        run: |
+          if ! command -v ldid >/dev/null 2>&1; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install ldid
+          fi
+
+      - name: fetch patched dependencies
+        run: |
+          set -euo pipefail
+          rm -rf third_party
+          mkdir -p third_party
+          curl -L -sS -o /tmp/partial.tar.gz https://codeload.github.com/dhinakg/partial/tar.gz/31667c15c069333400432fb0e367ac4787ec5ce0
+          tar -xzf /tmp/partial.tar.gz -C third_party
+          mv third_party/partial-31667c15c069333400432fb0e367ac4787ec5ce0 third_party/partial
+          curl -L -sS -o /tmp/libgrabkernel2.tar.gz https://codeload.github.com/alfiecg24/libgrabkernel2/tar.gz/e015c73aee6c2d3f6b0aad3fa629fe4c0429b7a6
+          tar -xzf /tmp/libgrabkernel2.tar.gz -C third_party
+          mv third_party/libgrabkernel2-e015c73aee6c2d3f6b0aad3fa629fe4c0429b7a6 third_party/libgrabkernel2
+          cd third_party/partial
+          patch -p1 < ../../kcfix/partial-no-accept-ranges.patch
+
+      - name: build patched libpartial
+        run: |
+          set -euo pipefail
+          cd third_party/partial
+          make TARGET=macos DISABLE_TESTS=1 output/macos/lib/libpartial.a
+          make TARGET=ios DISABLE_TESTS=1 output/ios/lib/libpartial.a
+
+      - name: test patched libpartial against Apple OTA
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          clang -fobjc-arc -framework Foundation -framework Security \
+            -I third_party/partial/include \
+            kcfix/partial_test.m \
+            third_party/partial/output/macos/lib/libpartial.a \
+            -lz -o kcfix/partial_test
+          kcfix/partial_test > kcfix/partial_test.log 2>&1
+          cat kcfix/partial_test.log
+
+      - name: build fixed libgrabkernel2
+        run: |
+          set -euo pipefail
+          cp third_party/partial/output/ios/lib/libpartial.a third_party/libgrabkernel2/_external/lib/ios/libpartial.a
+          cd third_party/libgrabkernel2
+          make TARGET=ios DISABLE_TESTS=1 output/ios/lib/libgrabkernel2.dylib
+
+      - name: embed fixed dylib
+        run: |
+          set -euo pipefail
+          cp third_party/libgrabkernel2/output/ios/lib/libgrabkernel2.dylib lara/lib/libgrabkernel2.dylib
+
+      - name: build app
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          xcodebuild \
+            -project lara.xcodeproj \
+            -scheme lara \
+            -configuration Debug \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            archive \
+            -archivePath "$PWD/build/lara.xcarchive" 2>&1 | tee build/xcodebuild.log
+
+          APP_PATH="$PWD/build/lara.xcarchive/Products/Applications/lara.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "Missing app at $APP_PATH"
+            exit 1
+          fi
+          rm -rf "$PWD/build/Payload"
+          mkdir -p "$PWD/build/Payload"
+          cp -R "$APP_PATH" "$PWD/build/Payload/"
+          (cd "$PWD/build" && /usr/bin/zip -qry lara.ipa Payload)
+
+      - name: upload kcfix ipa and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lara-1.2-zh-kcfix
+          path: |
+            build/lara.ipa
+            build/xcodebuild.log
+            third_party/libgrabkernel2/output/ios/lib/libgrabkernel2.dylib
+            kcfix/partial_test.log
+            kcfix/partial-no-accept-ranges.patch
+          if-no-files-found: ignore

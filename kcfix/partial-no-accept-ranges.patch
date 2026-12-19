@@ -1,0 +1,19 @@
+﻿diff --git a/src/partial.m b/src/partial.m
+index b6ffd08..4553fda 100644
+--- a/src/partial.m
++++ b/src/partial.m
+@@ -124,12 +124,8 @@
+         return err(@"Server did not return a 200 status code!");
+     }
+ 
+-    // Check for range support
+-    NSString* range = [response valueForHTTPHeaderField:@"Accept-Ranges"];
+-    if (![range isEqualToString:@"bytes"]) {
+-        log(@"Server does not support range requests!");
+-        return err(@"Server does not support range requests!");
+-    }
++    // Some Apple CDN responses omit Accept-Ranges even though Range requests work.
++    // Proceed and let _getBytesInRange verify the actual 206 response.
+ 
+     self->_size = response.expectedContentLength;
+     if (self->_size == NSURLResponseUnknownLength) {
