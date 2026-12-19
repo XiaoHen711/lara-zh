@@ -10,9 +10,9 @@
 
 ## 构建
 
-源码自带 GitHub Actions 工作流（`.github/workflows/build.yml`），在 macOS runner 上使用 Xcode 16.2 以 Debug 配置构建未签名 IPA。构建完成后可从 Actions Artifacts 下载 `lara-1.2-zh-ipa`。
+源码自带 GitHub Actions 工作流（`.github/workflows/build.yml`），在 `macos-15` runner 上使用 Xcode 16.4（iOS 18.5 SDK）以 Debug 配置构建未签名 IPA。原版 1.2 IPA 使用 Xcode 16.2 / iOS 18.2 SDK 构建；当前 runner 缺少与之匹配的 iOS 18.2 模拟器运行时，因此改用 16.4。构建完成后可从 Actions Artifacts 下载 `lara-1.2-zh-ipa`。
 
-本机构建需要 macOS 与 Xcode 16.2：
+本机构建需要 macOS 与 Xcode 16.4（或具备匹配 iOS 模拟器运行时的 Xcode 16.2+）：
 
 ```bash
 xcodebuild \
