@@ -8,6 +8,12 @@
 - 弹窗标题与说明、错误/状态提示、菜单、选项显示名称
 - 保留品牌名与技术术语（如 SpringBoard、MobileGestalt、dirtyZero、VarClean、LaraJIT、Helvetica、Apple Pencil 等）
 
+## 内核缓存下载修复
+
+原版 `libgrabkernel2.dylib` 通过 `libpartial` 使用 HTTP Range 从 Apple OTA 包中提取 kernelcache。部分 Apple CDN 节点的 HEAD 响应不包含 `Accept-Ranges` 头，但实际 Range 请求仍会返回 206，导致应用误报 `Server does not support range requests!`。
+
+本版本已用上游 libgrabkernel2 / libpartial 源码重新构建 `lara/lib/libgrabkernel2.dylib`，移除了 libpartial 对 `Accept-Ranges` 响应头的强制检查，改为由后续 Range 请求的实际 206 响应判定。补丁见 `kcfix/partial-no-accept-ranges.patch`，验证程序见 `kcfix/partial_test.m`，可重现构建的工作流见 `.github/workflows/build-kcfix.yml`。该修复只影响内核缓存下载步骤，不改变翻译或其他功能。
+
 ## 构建
 
 源码自带 GitHub Actions 工作流（`.github/workflows/build.yml`），在 `macos-15` runner 上使用 Xcode 16.4（iOS 18.5 SDK）以 Debug 配置构建未签名 IPA。原版 1.2 IPA 使用 Xcode 16.2 / iOS 18.2 SDK 构建；当前 runner 缺少与之匹配的 iOS 18.2 模拟器运行时，因此改用 16.4。构建完成后可从 Actions Artifacts 下载 `lara-1.2-zh-ipa`。
